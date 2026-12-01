@@ -1,17 +1,36 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#05060a"><title>PLANET</title>
+<meta name="theme-color" content="#06080f"><title>PLANET</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{--bg:#05060a;--p:#0c0f16;--p2:#141824;--t:#f4f7fb;--m:#8a97ad;--b:#6ca8ff;--g:#57d69a;--line:#1f2735}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.wrap{max-width:520px;margin:auto;padding:18px 16px 100px}
 header{display:flex;justify-content:space-between;align-items:center;margin:8px 0 23px}.brand{display:flex;align-items:center;gap:11px}.logo{width:44px;height:44px;border-radius:15px;background:linear-gradient(145deg,#315da5,#162b50);display:grid;place-items:center;font-size:23px}.brand b{letter-spacing:1.6px}.brand small{display:block;color:var(--m);font-size:10px;letter-spacing:1.5px;margin-top:3px}.pill{border:1px solid #28533f;color:var(--g);border-radius:20px;padding:6px 10px;font-size:11px}
 h1{font-size:27px;margin:0 0 7px}.sub{color:var(--m);line-height:1.45;margin:0 0 20px}.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0}.tab{border:1px solid var(--line);background:var(--p);color:var(--m);padding:13px;border-radius:13px;font-weight:650}.tab.active{background:#1b3558;border-color:#477ec5;color:white}
-.card{background:var(--p);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}.label{color:var(--m);font-size:12px;margin:0 0 9px;display:block}select,input{width:100%;background:var(--p2);border:1px solid var(--line);color:white;border-radius:12px;padding:14px;font-size:15px;outline:none}.field{margin:13px 0}.amount{font-size:22px;font-weight:700}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{width:100%;border:0;border-radius:14px;padding:15px;background:linear-gradient(100deg,#397bd2,#5b9cff);color:white;font-size:15px;font-weight:750;margin-top:12px}.muted{color:var(--m)}.hint,.notice{font-size:12px;color:#b9c8dc;line-height:1.5}.notice{background:#111826;border-radius:12px;padding:12px;margin-top:14px}.nav{position:fixed;bottom:0;left:0;right:0;background:#0a0d14ee;backdrop-filter:blur(16px);border-top:1px solid var(--line);display:flex;justify-content:center}.navin{max-width:520px;width:100%;display:grid;grid-template-columns:repeat(3,1fr);padding:9px 10px calc(9px + env(safe-area-inset-bottom))}.nav button{background:none;border:0;color:var(--m);font-size:11px;padding:7px}.nav button span{display:block;font-size:19px;margin-bottom:3px}.nav button.active{color:var(--b)}.hidden{display:none!important}.gate{text-align:center;margin-top:26px}.gate .gicon{font-size:38px;line-height:1}.gate h2{font-size:20px;margin:12px 0 8px}.gate p{margin:0 0 18px}.gate a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.status{font-size:11px;border-radius:20px;padding:5px 9px;background:#29364b;color:#c6d6eb}.item{border-bottom:1px solid var(--line);padding:13px 0}.item:last-child{border:0}
+.card{background:var(--p);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}.label{color:var(--m);font-size:12px;margin:0 0 9px;display:block}select,input{width:100%;background:var(--p2);border:1px solid var(--line);color:white;border-radius:12px;padding:14px;font-size:15px;outline:none}.field{margin:13px 0}.amount{font-size:22px;font-weight:700}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{width:100%;border:0;border-radius:14px;padding:15px;background:linear-gradient(100deg,#397bd2,#5b9cff);color:white;font-size:15px;font-weight:750;margin-top:12px}.muted{color:var(--m)}.hint,.notice{font-size:12px;color:#b9c8dc;line-height:1.5}.notice{background:#111826;border-radius:12px;padding:12px;margin-top:14px}.nav{position:fixed;bottom:0;left:0;right:0;background:#0a0d14ee;backdrop-filter:blur(16px);border-top:1px solid var(--line);display:flex;justify-content:center}.navin{max-width:520px;width:100%;display:grid;grid-template-columns:repeat(3,1fr);padding:9px 10px calc(9px + env(safe-area-inset-bottom))}.nav button{background:none;border:0;color:var(--m);font-size:11px;padding:7px}.nav button span{display:block;font-size:19px;margin-bottom:3px}.nav button.active{color:var(--b)}.hidden{display:none!important}.gate{text-align:center;margin-top:26px}.gate .gicon{font-size:38px;line-height:1}
+/* ===== PLANET · professional space-dark theme ===== */
+:root{--bg:#06080f;--p:#0c111d;--p2:#121826;--t:#eef3fb;--m:#8a97ad;--b:#5aa0ff;--g:#4fd6a4;--line:#1e2940;--accent2:#3d7dff}
+body{color:var(--t);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;background:radial-gradient(1100px 560px at 50% -8%,#10243f 0%,transparent 60%),radial-gradient(900px 600px at 100% 100%,#0a1626 0%,transparent 55%),var(--bg);background-attachment:fixed;min-height:100vh}
+.wrap{max-width:520px;margin:auto;padding:18px 16px 110px}
+header{margin:8px 0 24px}
+.brand b{font-weight:800;letter-spacing:1.6px}
+.logo.planet{border-radius:50%;background:radial-gradient(circle at 32% 30%,#7fb8ff,#1c4a8f 58%,#0a1a33);border:1px solid #2c5a99;box-shadow:inset 0 0 12px rgba(108,168,255,.4),0 6px 16px rgba(0,0,0,.45);font-size:0}
+.pill{border:1px solid rgba(79,214,164,.4);color:var(--g);background:rgba(79,214,164,.08);border-radius:20px;padding:6px 11px;font-size:11px;font-weight:600;letter-spacing:.3px}
+h1{font-weight:800;letter-spacing:-.3px}
+.tab.active{background:linear-gradient(145deg,#1f4d8f,#245cb4);border-color:#3b74c4;color:white}
+.card{background:linear-gradient(180deg,var(--p),#0a0e18);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+select,input{background:var(--p2)}
+select:focus,input:focus{border-color:var(--b);box-shadow:0 0 0 3px rgba(90,160,255,.15);outline:none}
+.btn{background:linear-gradient(100deg,#2f6fd0,#4f8dff);box-shadow:0 8px 20px rgba(47,111,208,.35);letter-spacing:.2px}
+.btn:active{transform:translateY(1px)}
+.notice{background:rgba(18,24,38,.9);border:1px solid var(--line);border-radius:12px}
+.nav{background:rgba(8,11,18,.92);backdrop-filter:blur(16px)}
+.nav button{font-weight:600}
+.status{background:#1f2b40;font-weight:600}.gate h2{font-size:20px;margin:12px 0 8px}.gate p{margin:0 0 18px}.gate a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.status{font-size:11px;border-radius:20px;padding:5px 9px;background:#29364b;color:#c6d6eb}.item{border-bottom:1px solid var(--line);padding:13px 0}.item:last-child{border:0}
 </style></head><body><div class="wrap">
-<header><div class="brand"><div class="logo">✦</div><div><b>PLANET</b><small>CRYPTO EXCHANGE</small></div></div><div class="pill">● ONLINE</div></header>
-<div id="gate" class="card gate hidden"><div class="gicon">✦</div><h2>Открой PLANET через Telegram</h2><p class="muted">Приложение работает внутри Telegram-бота. Нажми кнопку ниже — бот откроет обменник.</p><a class="btn" href="https://t.me/planet_wallet_bot">Открыть @planet_wallet_bot</a><div id="diag" class="muted" style="font-size:11px;margin-top:12px;word-break:break-word"></div></div>
+<header><div class="brand"><div class="logo planet"></div><div><b>PLANET</b><small>CRYPTO EXCHANGE</small></div></div><div class="pill">● ONLINE</div></header>
+<div id="gate" class="card gate hidden"><div class="gicon">🌍</div><h2>Открой PLANET через Telegram</h2><p class="muted">Приложение работает внутри Telegram-бота. Нажми кнопку ниже — бот откроет обменник.</p><a class="btn" href="https://t.me/planet_wallet_bot">Открыть @planet_wallet_bot</a><div id="diag" class="muted" style="font-size:11px;margin-top:12px;word-break:break-word"></div></div>
 <section id="exchange"><h1>Обмен без лишнего</h1><p class="sub">Создай заявку — оператор проверит детали и выполнит обмен вручную.</p>
 <div class="tabs" style="grid-template-columns:1fr"><button class="tab active" id="sellTab">Крипта → RUB</button></div>
 <div class="card"><div class="field"><label class="label">Отдаёшь</label><div class="grid2"><select id="asset" onchange="calc()"><option>USDT</option><option>BTC</option><option>TON</option><option>ETH</option></select><input id="amount" class="amount" type="number" min="0" step="any" placeholder="Сумма" oninput="calc()"></div></div>
@@ -27,7 +46,7 @@ h1{font-size:27px;margin:0 0 7px}.sub{color:var(--m);line-height:1.45;margin:0 0
 </div><nav class="nav"><div class="navin"><button class="active" onclick="page('exchange',this)"><span>⇄</span>Обмен</button><button onclick="page('requests',this)"><span>▤</span>Заявки</button><button onclick="page('profile',this)"><span>◎</span>Профиль</button></div></nav>
 <script>
 const $=x=>document.getElementById(x);
-const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#05060a');tg.setBackgroundColor('#05060a')}catch(e){}}
+const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#06080f');tg.setBackgroundColor('#06080f')}catch(e){}}
 let initData=(tg&&tg.initData)||'',tgUser=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user)||null;
 if(!initData){try{const hp=new URLSearchParams((location.hash||'').replace(/^#/,''));const d=hp.get('tgWebAppData');if(d){initData=d;const u=new URLSearchParams(d).get('user');if(u)tgUser=JSON.parse(u)}}catch(e){}}
 const inTelegram=!!initData;
