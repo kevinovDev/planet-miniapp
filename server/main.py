@@ -81,6 +81,22 @@ def as_dict(row):
     return {k: row[k] for k in row.keys()}
 
 
+def seed_payment_requisites(c):
+    seeds = [
+        ("USDT BNB - BEP20", "USDT", "BEP20", "0x09830D85cc033a5D1D8EC9EC1278D519E984972f"),
+        ("USDT TRON - TRC20", "USDT", "TRC20", "TQ3CpAB8Zuyev7S9zAhXjq6MjencKtkBH6"),
+        ("USDT Ethereum - ERC20", "USDT", "ERC20", "0x064f0e7a7A3cE6B053a839289D734a28ff3f1621"),
+        ("The Open Network - TON", "TON", "TON", "UQCNz6TrUmtz4askIFdzbwwIkudVl7aDq9LpmNr7VQFdG8a1"),
+        ("Solana - SOL", "SOL", "SOL", "DuA9VbVCr1aQnE47cRzYho1AiB3XWnoHTaZzXB6DiFPg"),
+        ("TON (GRAM) The Open Network - TON (Gram)", "TON", "TON", "UQCNz6TrUmtz4askIFdzbwwIkudVl7aDq9LpmNr7VQFdG8a1"),
+    ]
+    created = datetime.now(timezone.utc).astimezone().strftime("%d.%m.%Y %H:%M")
+    for idx, (label, asset, network, address) in enumerate(seeds):
+        rid = "REQ-" + hashlib.sha256((label + address).encode()).hexdigest()[:8].upper()
+        c.execute(q("INSERT INTO payment_requisites VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING"),
+                  (rid, label, asset, network, address, 1, created))
+
+
 def init_db():
     with db() as c:
         c.execute("""CREATE TABLE IF NOT EXISTS requests(
@@ -93,6 +109,14 @@ def init_db():
             direction TEXT, text TEXT, created_at TEXT, tg_message_id INTEGER)""")
         c.execute("""CREATE TABLE IF NOT EXISTS pending_replies(
             telegram_id BIGINT PRIMARY KEY, request_id TEXT, tg_message_id INTEGER, created_at TEXT)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS payment_requisites(
+            id TEXT PRIMARY KEY, label TEXT, asset TEXT, network TEXT, address TEXT, enabled INTEGER DEFAULT 1, created_at TEXT)""")
+        for col in ("payment_address TEXT", "payment_asset TEXT", "payment_network TEXT", "payment_label TEXT", "requisite_id TEXT"):
+            try:
+                c.execute("ALTER TABLE requests ADD COLUMN " + col)
+            except Exception:
+                pass
+        seed_payment_requisites(c)
         for k, v in {"usdt": 0, "btc": 0, "ton": 0, "eth": 0, "fee": 0}.items():
             c.execute(q("INSERT INTO settings(key,value) VALUES(%s,%s) ON CONFLICT(key) DO NOTHING"), (k, v))
 
@@ -108,6 +132,10 @@ class NewRequest(BaseModel):
 
 class StatusUpdate(BaseModel):
     status: str
+
+
+class AcceptRequest(BaseModel):
+    requisite_id: str
 
 
 class Rates(BaseModel):
@@ -241,6 +269,23 @@ async def handle_callback(cb):
                         "ON CONFLICT(telegram_id) DO UPDATE SET request_id=EXCLUDED.request_id, "
                         "tg_message_id=EXCLUDED.tg_message_id, created_at=EXCLUDED.created_at"),
                       (chat_id, rid or None, bot_tg_msg_id, created))
+    elif data.startswith("paid"):
+        rid = data.split(":", 1)[1] if ":" in data else ""
+        req = None
+        if rid:
+            with db() as c:
+                row = c.execute(q("SELECT * FROM requests WHERE id=%s"), (rid,)).fetchone()
+                if row:
+                    req = as_dict(row)
+        # защита: отмечать оплату может только владелец заявки
+        if req and chat_id == req["telegram_id"]:
+            with db() as c:
+                c.execute(q("UPDATE requests SET status=%s WHERE id=%s"), ("Клиент оплатил", rid))
+            await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Спасибо! Оповестили администратора."})
+            await telegram_call("sendMessage", {"chat_id": chat_id, "text": f"✅ Заявка {rid}: отмечено «я оплатил». Оператор проверит поступление."})
+            await notify_admin(f"💳 PLANET — клиент оплатил\n№ {rid}\nПользователь: ID {chat_id}")
+        else:
+            await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Не удалось обновить заявку."})
     else:
         await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id})
 
@@ -404,7 +449,7 @@ def admin_requests(status: Optional[str] = "", x_admin_token: str = Header(defau
 @app.patch("/api/admin/requests/{rid}")
 async def update_request(rid: str, data: StatusUpdate, x_admin_token: str = Header(default="")):
     admin_auth(x_admin_token)
-    if data.status not in {"Принята", "Отклонена", "Выполнена"}:
+    if data.status not in {"Принята", "Отклонена", "Выполнена", "Ожидает оплаты", "Клиент оплатил"}:
         raise HTTPException(400, "Недопустимый статус")
     with db() as c:
         row = c.execute(q("SELECT * FROM requests WHERE id=%s"), (rid,)).fetchone()
@@ -463,6 +508,49 @@ def admin_list_messages(telegram_id: int = 0, request_id: str = "", x_admin_toke
         sql += " ORDER BY created_at"
         rows = c.execute(q(sql), tuple(args)).fetchall()
     return [as_dict(r) for r in rows]
+
+
+@app.get("/api/admin/requisites")
+def list_requisites(x_admin_token: str = Header(default="")):
+    admin_auth(x_admin_token)
+    with db() as c:
+        rows = c.execute("SELECT * FROM payment_requisites ORDER BY created_at").fetchall()
+    return [as_dict(r) for r in rows]
+
+
+@app.post("/api/admin/requests/{rid}/accept")
+async def accept_request(rid: str, data: AcceptRequest, x_admin_token: str = Header(default="")):
+    admin_auth(x_admin_token)
+    with db() as c:
+        req = c.execute(q("SELECT * FROM requests WHERE id=%s"), (rid,)).fetchone()
+        if not req:
+            raise HTTPException(404, "Заявка не найдена")
+        req = as_dict(req)
+        req_row = c.execute(q("SELECT * FROM payment_requisites WHERE id=%s"), (data.requisite_id,)).fetchone()
+        if not req_row:
+            raise HTTPException(404, "Реквизиты не найдены")
+        req_row = as_dict(req_row)
+        c.execute(q("UPDATE requests SET status=%s, requisite_id=%s, payment_address=%s, payment_asset=%s, payment_network=%s, payment_label=%s WHERE id=%s"),
+                  ("Ожидает оплаты", req_row["id"], req_row["address"], req_row["asset"], req_row["network"], req_row["label"], rid))
+
+    if BOT_TOKEN:
+        amount = req.get("amount")
+        amount_txt = f"{amount:g} {req.get('asset') or ''}".strip() if isinstance(amount, (int, float)) else ""
+        text = (f"🌍 PLANET · заявка {rid}\n"
+                f"✅ Оператор принял заявку.\n\n"
+                f"Переведи на адрес:\n"
+                f"Актив/сеть: {req_row['label']}\n"
+                + (f"Актив: {req_row['asset']} · Сеть: {req_row['network']}\n" if req_row.get('asset') else "")
+                + f"\n<code>{req_row['address']}</code>\n"
+                + (f"\nСумма к переводу: {amount_txt}\n" if amount_txt else "")
+                + "\nПосле перевода нажми «✅ Я оплатил».")
+        await telegram_call("sendMessage", {
+            "chat_id": req["telegram_id"],
+            "text": text,
+            "parse_mode": "HTML",
+            "reply_markup": {"inline_keyboard": [[{"text": "✅ Я оплатил", "callback_data": "paid:" + rid}]]},
+        })
+    return {"ok": True, "payment_address": req_row["address"], "payment_label": req_row["label"]}
 
 
 @app.get("/api/admin/rates")
