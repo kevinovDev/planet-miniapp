@@ -74,6 +74,7 @@ button:active:not(:disabled){transform:scale(.97)}
 </style></head><body><div class="wrap">
 <header><div class="brand"><img class="logo" src="/static/logo.png" alt="PLANET" style="object-fit:cover"><div><b>PLANET</b><small>CRYPTO EXCHANGE</small></div></div><div class="pill">● ONLINE</div></header>
 <div id="gate" class="card gate hidden"><div class="gicon">🌍</div><h2>Открой PLANET через Telegram</h2><p class="muted">Приложение работает внутри Telegram-бота. Нажми кнопку ниже — бот откроет обменник.</p><a class="btn" href="https://t.me/planet_wallet_bot">Открыть @planet_wallet_bot</a><div id="diag" class="muted" style="font-size:11px;margin-top:12px;word-break:break-word"></div></div>
+<div id="subgate" class="card gate hidden"><div class="gicon">🔐</div><h2>Подпишись на канал</h2><p class="muted">Чтобы пользоваться PLANET, подпишись на наш канал. После подписки нажми «Проверить подписку».</p><a class="btn" id="subChannel" href="https://t.me/Planeetnew" target="_blank" rel="noopener">📢 Перейти на канал</a><button class="btn" id="subCheck" style="margin-top:8px" onclick="checkSubscription()">✅ Проверить подписку</button><p id="subMsg" class="muted" style="font-size:12px;margin-top:10px"></p></div>
 <section id="exchange"><h1>Обмен без лишнего</h1><p class="sub">Создай заявку — оператор проверит детали и выполнит обмен вручную.</p>
 <ol class="steps" id="steps">
   <li class="step active" id="step1" data-n="1"><span class="step__num">1</span>Сумма</li>
@@ -98,7 +99,10 @@ const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();try{tg.setHeaderC
 let initData=(tg&&tg.initData)||'',tgUser=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user)||null;
 if(!initData){try{const hp=new URLSearchParams((location.hash||'').replace(/^#/,''));const d=hp.get('tgWebAppData');if(d){initData=d;const u=new URLSearchParams(d).get('user');if(u)tgUser=JSON.parse(u)}}catch(e){}}
 const inTelegram=!!initData;
-if(!inTelegram){['exchange','requests','profile'].forEach(x=>$(x).classList.add('hidden'));document.querySelector('.nav').classList.add('hidden');$('gate').classList.remove('hidden');const d=$('diag');if(d)d.textContent='Telegram API: '+(window.Telegram?'загружен':'не загружен')+' · данных: '+((tg&&tg.initData)?tg.initData.length:0)+' · хеш: '+((location.hash||'').indexOf('tgWebAppData')>=0?'есть':'нет')}
+function showNoTelegram(){['exchange','requests','profile'].forEach(x=>$(x).classList.add('hidden'));document.querySelector('.nav').classList.add('hidden');$('gate').classList.remove('hidden');const d=$('diag');if(d)d.textContent='Telegram API: '+(window.Telegram?'загружен':'не загружен')+' · данных: '+((tg&&tg.initData)?tg.initData.length:0)+' · хеш: '+((location.hash||'').indexOf('tgWebAppData')>=0?'есть':'нет')}
+function showSubGate(url){['exchange','requests','profile'].forEach(x=>$(x).classList.add('hidden'));document.querySelector('.nav').classList.add('hidden');$('gate').classList.add('hidden');$('subgate').classList.remove('hidden');if(url){var c=$('subChannel');if(c)c.href=url;}}
+function showApp(){$('gate').classList.add('hidden');$('subgate').classList.add('hidden');['exchange'].forEach(x=>$(x).classList.remove('hidden'));document.querySelector('.nav').classList.remove('hidden')}
+if(!inTelegram){showNoTelegram()}
 const API=window.PLANET_API||'/api';let mode='sell',myRequests=[],rates={};
 function setMode(m){mode='sell';$('sellTab').classList.add('active');$('receiveLabel').textContent='Получаешь RUB';$('detailsLabel').textContent='Реквизиты для получения RUB';$('networkField').classList.add('hidden');calc()}
 function fmt(x,d=2){return Number(x).toLocaleString('ru-RU',{maximumFractionDigits:d})}
@@ -128,5 +132,13 @@ async function loadProfile(){let u=tgUser;$('username').textContent=u?(u.usernam
 function setAvatar(url){const a=$('avatar');if(!a)return;a.innerHTML='';if(!url){a.textContent='👤';return}const img=document.createElement('img');img.alt='';img.src=url;img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block';img.onerror=function(){a.innerHTML='';a.textContent='👤';a.style.overflow=''};a.style.overflow='hidden';a.appendChild(img)}
 async function loadRates(){try{rates=await api('/rates')}catch(e){rates={}}calc()}
 async function submitRequest(){let amount=Number($('amount').value),details=$('details').value.trim();if(!amount||amount<=0)return alert('Укажи корректную сумму');if(!details)return alert('Укажи реквизиты');if(!initData)return alert('Открой PLANET через Telegram-бота');let payload={direction:'Крипта → RUB',asset:$('asset').value,amount,network:$('network').value,details,comment:$('comment').value};try{let r=await api('/requests',{method:'POST',body:JSON.stringify(payload)});alert('Заявка '+r.id+' создана. Ожидай сообщения оператора.');$('amount').value='';$('details').value='';$('comment').value='';updateSteps();}catch(e){alert(e.message)}}
-loadProfile();loadRates();
+async function checkSubscription(){
+  var msg=$('subMsg');if(msg)msg.textContent='Проверяем…';
+  try{
+    var r=await api('/subscription');
+    if(r.subscribed){if(msg)msg.textContent='';showApp();loadProfile();loadRates();}
+    else{showSubGate(r.channel_url);if(msg)msg.textContent='Подписка не найдена. Подпишись на канал и нажми «Проверить подписку».';}
+  }catch(e){showSubGate();if(msg)msg.textContent='Не удалось проверить подписку: '+(e.message||e);}
+}
+if(inTelegram){checkSubscription();}else{loadRates();}
 </script></body></html>
