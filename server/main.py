@@ -216,6 +216,7 @@ async def configure_telegram():
     await telegram_call("setMyCommands", {"commands": [
         {"command": "start", "description": "Открыть PLANET"},
         {"command": "help", "description": "Как это работает"},
+        {"command": "support", "description": "Поддержка"},
     ]})
 
 
@@ -289,6 +290,9 @@ async def handle_callback(cb):
     else:
         await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id})
 
+
+SUPPORT_URL = os.getenv("SUPPORT_URL", "https://t.me/scscref")
+SUPPORT_KEYBOARD = {"inline_keyboard": [[{"text": "🆘 Поддержка", "url": SUPPORT_URL}]]}
 
 @app.post("/telegram/webhook/{secret}")
 async def telegram_webhook(secret: str, request: Request):
@@ -372,11 +376,19 @@ async def telegram_webhook(secret: str, request: Request):
                     "3. Укажи реквизиты и создай заявку\n"
                     "4. Оператор подтвердит курс и выполнит обмен\n\n"
                     "PLANET никогда не просит seed-фразу или приватные ключи.",
+            "reply_markup": SUPPORT_KEYBOARD,
+        })
+    elif text_in.startswith("/support"):
+        await telegram_call("sendMessage", {
+            "chat_id": chat_id,
+            "text": "Нужна помощь? Нажми «Поддержка» — откроется чат с оператором.",
+            "reply_markup": SUPPORT_KEYBOARD,
         })
     else:
         await telegram_call("sendMessage", {
             "chat_id": chat_id,
             "text": "Чтобы открыть обменник, нажми кнопку «PLANET» слева от поля ввода или отправь /start.",
+            "reply_markup": SUPPORT_KEYBOARD,
         })
     return {"ok": True}
 
