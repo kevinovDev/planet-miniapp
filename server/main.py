@@ -88,6 +88,11 @@ def init_db():
             direction TEXT, asset TEXT, amount DOUBLE PRECISION, network TEXT,
             details TEXT, comment TEXT, status TEXT, created_at TEXT)""")
         c.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value DOUBLE PRECISION NOT NULL)")
+        c.execute("""CREATE TABLE IF NOT EXISTS messages(
+            id TEXT PRIMARY KEY, request_id TEXT, telegram_id BIGINT NOT NULL,
+            direction TEXT, text TEXT, created_at TEXT, tg_message_id INTEGER)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS pending_replies(
+            telegram_id BIGINT PRIMARY KEY, request_id TEXT, tg_message_id INTEGER, created_at TEXT)""")
         for k, v in {"usdt": 0, "btc": 0, "ton": 0, "eth": 0, "fee": 0}.items():
             c.execute(q("INSERT INTO settings(key,value) VALUES(%s,%s) ON CONFLICT(key) DO NOTHING"), (k, v))
 
@@ -108,6 +113,12 @@ class StatusUpdate(BaseModel):
 class Rates(BaseModel):
     usdt: float = Field(ge=0); btc: float = Field(ge=0); ton: float = Field(ge=0); eth: float = Field(ge=0)
     fee: float = Field(ge=0, le=100)
+
+
+class AdminMessage(BaseModel):
+    telegram_id: int
+    text: str = Field(min_length=1, max_length=4000)
+    request_id: Optional[str] = None
 
 
 def verify_init_data(raw: str):
@@ -167,7 +178,7 @@ async def configure_telegram():
         return
     res = await telegram_call("setWebhook", {
         "url": f"{base}/telegram/webhook/{WEBHOOK_SECRET}",
-        "allowed_updates": ["message"],
+        "allowed_updates": ["message", "callback_query"],
     })
     log.info("setWebhook: %s", res)
     if WEBAPP_URL:
@@ -203,17 +214,85 @@ def health():
         return JSONResponse({"ok": False, "error": str(e)}, status_code=503)
 
 
+async def handle_callback(cb):
+    data = cb.get("data") or ""
+    cb_id = cb.get("id")
+    msg = cb.get("message") or {}
+    chat = msg.get("chat") or {}
+    chat_id = chat.get("id")
+    tg_message_id = msg.get("message_id")
+    if data.startswith("reply"):
+        rid = data.split(":", 1)[1] if ":" in data else ""
+        await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Напиши ответ"})
+        if not rid and tg_message_id is not None and chat_id is not None:
+            with db() as c:
+                row = c.execute(q("SELECT request_id FROM messages WHERE tg_message_id=%s AND telegram_id=%s"), (tg_message_id, chat_id)).fetchone()
+                if row and row["request_id"]:
+                    rid = row["request_id"]
+        created = datetime.now(timezone.utc).astimezone().strftime("%d.%m.%Y %H:%M")
+        sent = await telegram_call("sendMessage", {
+            "chat_id": chat_id,
+            "text": "✏️ Напиши свой ответ сообщением ниже.",
+            "reply_markup": {"force_reply": True, "input_field_placeholder": "Ваш ответ"},
+        })
+        bot_tg_msg_id = (sent.get("result") or {}).get("message_id") if isinstance(sent, dict) else None
+        with db() as c:
+            c.execute(q("INSERT INTO pending_replies VALUES(%s,%s,%s,%s) "
+                        "ON CONFLICT(telegram_id) DO UPDATE SET request_id=EXCLUDED.request_id, "
+                        "tg_message_id=EXCLUDED.tg_message_id, created_at=EXCLUDED.created_at"),
+                      (chat_id, rid or None, bot_tg_msg_id, created))
+    else:
+        await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id})
+
+
 @app.post("/telegram/webhook/{secret}")
 async def telegram_webhook(secret: str, request: Request):
     if not WEBHOOK_SECRET or not secrets.compare_digest(secret, WEBHOOK_SECRET):
         raise HTTPException(403, "Forbidden")
     update = await request.json()
+
+    callback_query = update.get("callback_query")
+    if callback_query:
+        await handle_callback(callback_query)
+        return {"ok": True}
+
     message = update.get("message") or {}
     chat = message.get("chat") or {}
     chat_id = chat.get("id")
     text_in = (message.get("text") or "").strip()
     if not chat_id:
         return {"ok": True}
+
+    pending = None
+    with db() as c:
+        pending = c.execute(q("SELECT request_id, tg_message_id FROM pending_replies WHERE telegram_id=%s"), (chat_id,)).fetchone()
+
+    if text_in.startswith("/"):
+        with db() as c:
+            c.execute(q("DELETE FROM pending_replies WHERE telegram_id=%s"), (chat_id,))
+    else:
+        reply_to = message.get("reply_to_message") or {}
+        reply_to_id = reply_to.get("message_id")
+        is_reply = bool(pending) or (reply_to_id is not None)
+        if is_reply and text_in:
+            rid = None
+            if pending and pending["request_id"]:
+                rid = pending["request_id"]
+            elif reply_to_id is not None:
+                with db() as c:
+                    row = c.execute(q("SELECT request_id FROM messages WHERE tg_message_id=%s AND telegram_id=%s"), (reply_to_id, chat_id)).fetchone()
+                    if row and row["request_id"]:
+                        rid = row["request_id"]
+            elif pending and pending["tg_message_id"] is not None and reply_to_id == pending["tg_message_id"]:
+                rid = pending["request_id"]
+            mid = "M-" + secrets.token_hex(4).upper()
+            created = datetime.now(timezone.utc).astimezone().strftime("%d.%m.%Y %H:%M")
+            with db() as c:
+                c.execute(q("INSERT INTO messages VALUES(%s,%s,%s,%s,%s,%s,%s)"),
+                          (mid, rid, chat_id, "client_to_admin", text_in, created, None))
+                c.execute(q("DELETE FROM pending_replies WHERE telegram_id=%s"), (chat_id,))
+            await telegram_call("sendMessage", {"chat_id": chat_id, "text": "✅ Ответ отправлен администратору."})
+            return {"ok": True}
 
     if text_in.startswith("/start"):
         if not WEBAPP_URL:
@@ -341,6 +420,49 @@ async def update_request(rid: str, data: StatusUpdate, x_admin_token: str = Head
             except Exception:
                 pass
     return {"ok": True}
+
+
+@app.post("/api/admin/messages")
+async def admin_send_message(data: AdminMessage, x_admin_token: str = Header(default="")):
+    admin_auth(x_admin_token)
+    mid = "M-" + secrets.token_hex(4).upper()
+    created = datetime.now(timezone.utc).astimezone().strftime("%d.%m.%Y %H:%M")
+    text = data.text.strip()
+    rid = data.request_id or None
+    tg_message_id = None
+    if BOT_TOKEN:
+        label = f"🌍 PLANET" + (f" · заявка {rid}" if rid else "")
+        callback = "reply:" + (rid or "")
+        res = await telegram_call("sendMessage", {
+            "chat_id": data.telegram_id,
+            "text": label + "\n\n" + text + "\n\nНажми «Ответить» и напиши ответ — он придёт администратору.",
+            "reply_markup": {"inline_keyboard": [[{"text": "✏️ Ответить", "callback_data": callback}]]},
+        })
+        if isinstance(res, dict) and res.get("ok"):
+            tg_message_id = (res.get("result") or {}).get("message_id")
+    with db() as c:
+        c.execute(
+            q("INSERT INTO messages VALUES(%s,%s,%s,%s,%s,%s,%s)"),
+            (mid, rid, data.telegram_id, "admin_to_client", text, created, tg_message_id),
+        )
+    return {"ok": True, "id": mid, "tg_message_id": tg_message_id}
+
+
+@app.get("/api/admin/messages")
+def admin_list_messages(telegram_id: int = 0, request_id: str = "", x_admin_token: str = Header(default="")):
+    admin_auth(x_admin_token)
+    with db() as c:
+        sql = "SELECT * FROM messages"
+        cond, args = [], []
+        if telegram_id:
+            cond.append("telegram_id=%s"); args.append(telegram_id)
+        if request_id:
+            cond.append("(request_id=%s OR request_id IS NULL)"); args.append(request_id)
+        if cond:
+            sql += " WHERE " + " AND ".join(cond)
+        sql += " ORDER BY created_at"
+        rows = c.execute(q(sql), tuple(args)).fetchall()
+    return [as_dict(r) for r in rows]
 
 
 @app.get("/api/admin/rates")
