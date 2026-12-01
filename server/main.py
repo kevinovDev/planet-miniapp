@@ -349,7 +349,7 @@ async def create_request(data: NewRequest, x_telegram_init_data: str = Header(de
     user = verify_init_data(x_telegram_init_data)
     if data.asset not in {"USDT", "BTC", "TON", "ETH"}:
         raise HTTPException(400, "Неизвестный актив")
-    if data.direction not in {"Крипта → RUB", "RUB → Крипта"}:
+    if data.direction not in {"Крипта → RUB"}:
         raise HTTPException(400, "Неизвестное направление")
     rid = "PL-" + secrets.token_hex(4).upper()
     created = datetime.now(timezone.utc).astimezone().strftime("%d.%m.%Y %H:%M")
