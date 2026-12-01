@@ -250,6 +250,20 @@ async def handle_callback(cb):
     chat = msg.get("chat") or {}
     chat_id = chat.get("id")
     tg_message_id = msg.get("message_id")
+    # кнопка «Я подписался»: повторная проверка подписки (доступна без подписки)
+    if data == SUBSCRIBE_CALLBACK or data.startswith("checksub"):
+        ok = await is_subscribed(chat_id)
+        await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Подписка подтверждена!" if ok else "Подписка не найдена"})
+        if ok:
+            await telegram_call("sendMessage", {"chat_id": chat_id, "text": "✅ Спасибо! Подписка подтверждена. Можно пользоваться ботом — нажми /start."})
+        else:
+            await send_subscribe_prompt(chat_id)
+        return
+    # обязательная подписка перед использованием бота
+    if chat_id is not None and not await is_subscribed(chat_id):
+        await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Сначала подпишись на канал"})
+        await send_subscribe_prompt(chat_id)
+        return
     if data.startswith("reply"):
         rid = data.split(":", 1)[1] if ":" in data else ""
         await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Напиши ответ"})
@@ -291,6 +305,32 @@ async def handle_callback(cb):
         await telegram_call("answerCallbackQuery", {"callback_query_id": cb_id})
 
 
+CHANNEL_URL = os.getenv("CHANNEL_URL", "https://t.me/Planeetnew")
+CHANNEL_ID = os.getenv("CHANNEL_ID", "@Planeetnew")
+SUBSCRIBE_CALLBACK = "checksub"
+
+
+async def is_subscribed(telegram_id) -> bool:
+    if not BOT_TOKEN or telegram_id is None:
+        return True
+    res = await telegram_call("getChatMember", {"chat_id": CHANNEL_ID, "user_id": telegram_id})
+    if not isinstance(res, dict) or not res.get("ok"):
+        return False  # не удалось проверить (например, бот не админ канала) — требуем подписку
+    status = (res.get("result") or {}).get("status")
+    return status in ("member", "administrator", "creator", "restricted")
+
+
+async def send_subscribe_prompt(chat_id):
+    await telegram_call("sendMessage", {
+        "chat_id": chat_id,
+        "text": "🔐 Для использования бота обязательна подписка на наш канал:\n"
+                + CHANNEL_URL + "\n\nПосле подписки нажми «✅ Я подписался».",
+        "reply_markup": {"inline_keyboard": [
+            [{"text": "📢 Подписаться", "url": CHANNEL_URL}],
+            [{"text": "✅ Я подписался", "callback_data": SUBSCRIBE_CALLBACK}],
+        ]},
+    })
+
 SUPPORT_URL = os.getenv("SUPPORT_URL", "https://t.me/scscref")
 SUPPORT_KEYBOARD = {"inline_keyboard": [[{"text": "🆘 Поддержка", "url": SUPPORT_URL}]]}
 
@@ -310,6 +350,43 @@ async def telegram_webhook(secret: str, request: Request):
     chat_id = chat.get("id")
     text_in = (message.get("text") or "").strip()
     if not chat_id:
+        return {"ok": True}
+
+    subscribed = await is_subscribed(chat_id)
+
+    # /start: сначала стартовое сообщение, затем обязательная подписка
+    if text_in.startswith("/start"):
+        if not WEBAPP_URL:
+            await telegram_call("sendMessage", {
+                "chat_id": chat_id,
+                "text": "PLANET временно настраивается. Попробуй позже.",
+            })
+        else:
+            welcome = ("Добро пожаловаться в PLANET! 🌏\n\n"
+                       "• лучший обменик криптовалюты\n"
+                       "• мгновенная выплата вашей заявки\n"
+                       "• отзывчивая поддержка")
+            base = (os.getenv("RENDER_EXTERNAL_URL") or WEBAPP_URL).rstrip("/")
+            res = await telegram_call("sendPhoto", {
+                "chat_id": chat_id,
+                "photo": base + "/static/start.png",
+                "caption": welcome,
+                "reply_markup": {"remove_keyboard": True},
+            })
+            if not (isinstance(res, dict) and res.get("ok")):
+                await telegram_call("sendMessage", {
+                    "chat_id": chat_id,
+                    "text": welcome,
+                    "reply_markup": {"remove_keyboard": True},
+                })
+        # обязательная подписка перед использованием бота
+        if not subscribed:
+            await send_subscribe_prompt(chat_id)
+        return {"ok": True}
+
+    # обязательная подписка перед использованием бота
+    if not subscribed:
+        await send_subscribe_prompt(chat_id)
         return {"ok": True}
 
     pending = None
@@ -343,31 +420,7 @@ async def telegram_webhook(secret: str, request: Request):
             await telegram_call("sendMessage", {"chat_id": chat_id, "text": "✅ Ответ отправлен администратору."})
             return {"ok": True}
 
-    if text_in.startswith("/start"):
-        if not WEBAPP_URL:
-            await telegram_call("sendMessage", {
-                "chat_id": chat_id,
-                "text": "PLANET временно настраивается. Попробуй позже.",
-            })
-        else:
-            welcome = ("Добро пожаловаться в PLANET! 🌏\n\n"
-                       "• лучший обменик криптовалюты\n"
-                       "• мгновенная выплата вашей заявки\n"
-                       "• отзывчивая поддержка")
-            base = (os.getenv("RENDER_EXTERNAL_URL") or WEBAPP_URL).rstrip("/")
-            res = await telegram_call("sendPhoto", {
-                "chat_id": chat_id,
-                "photo": base + "/static/start.png",
-                "caption": welcome,
-                "reply_markup": {"remove_keyboard": True},
-            })
-            if not (isinstance(res, dict) and res.get("ok")):
-                await telegram_call("sendMessage", {
-                    "chat_id": chat_id,
-                    "text": welcome,
-                    "reply_markup": {"remove_keyboard": True},
-                })
-    elif text_in.startswith("/help"):
+    if text_in.startswith("/help"):
         await telegram_call("sendMessage", {
             "chat_id": chat_id,
             "text": "PLANET — обмен криптовалюты.\n\n"
@@ -391,7 +444,6 @@ async def telegram_webhook(secret: str, request: Request):
             "reply_markup": SUPPORT_KEYBOARD,
         })
     return {"ok": True}
-
 
 @app.get("/")
 def home():
