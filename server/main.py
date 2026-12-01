@@ -346,14 +346,23 @@ async def telegram_webhook(secret: str, request: Request):
                 "text": "PLANET временно настраивается. Попробуй позже.",
             })
         else:
-            await telegram_call("sendMessage", {
+            welcome = ("Добро пожаловаться в PLANET! 🌏\n\n"
+                       "• лучший обменик криптовалюты\n"
+                       "• мгновенная выплата вашей заявки\n"
+                       "• отзывчивая поддержка")
+            base = (os.getenv("RENDER_EXTERNAL_URL") or WEBAPP_URL).rstrip("/")
+            res = await telegram_call("sendPhoto", {
                 "chat_id": chat_id,
-                "text": "Добро пожаловаться в PLANET! 🌏\n\n"
-                        "• лучший обменик криптовалюты\n"
-                        "• мгновенная выплата вашей заявки\n"
-                        "• отзывчивая поддержка",
+                "photo": base + "/static/start.png",
+                "caption": welcome,
                 "reply_markup": {"remove_keyboard": True},
             })
+            if not (isinstance(res, dict) and res.get("ok")):
+                await telegram_call("sendMessage", {
+                    "chat_id": chat_id,
+                    "text": welcome,
+                    "reply_markup": {"remove_keyboard": True},
+                })
     elif text_in.startswith("/help"):
         await telegram_call("sendMessage", {
             "chat_id": chat_id,
