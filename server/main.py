@@ -224,9 +224,10 @@ async def telegram_webhook(secret: str, request: Request):
         else:
             await telegram_call("sendMessage", {
                 "chat_id": chat_id,
-                "text": "Добро пожаловать в PLANET!\n\n"
-                        "Создай заявку на обмен. Курс, проверку и выплату выполняет оператор вручную.\n\n"
-                        "Открой обменник кнопкой «PLANET» слева от поля ввода.",
+                "text": "Добро пожаловаться в PLANET! 🌏\n\n"
+                        "• лучший обменик криптовалюты\n"
+                        "• мгновенная выплата вашей заявки\n"
+                        "• отзывчивая поддержка",
                 "reply_markup": {"remove_keyboard": True},
             })
     elif text_in.startswith("/help"):
