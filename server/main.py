@@ -226,17 +226,14 @@ async def telegram_webhook(secret: str, request: Request):
                 "chat_id": chat_id,
                 "text": "Добро пожаловать в PLANET!\n\n"
                         "Создай заявку на обмен. Курс, проверку и выплату выполняет оператор вручную.\n\n"
-                        "Нажми кнопку ниже, чтобы открыть обменник.",
-                "reply_markup": {
-                    "keyboard": [[{"text": "🌍 Открыть PLANET", "web_app": {"url": WEBAPP_URL}}]],
-                    "resize_keyboard": True,
-                },
+                        "Открой обменник кнопкой «PLANET» слева от поля ввода.",
+                "reply_markup": {"remove_keyboard": True},
             })
     elif text_in.startswith("/help"):
         await telegram_call("sendMessage", {
             "chat_id": chat_id,
             "text": "PLANET — обмен криптовалюты.\n\n"
-                    "1. Открой приложение кнопкой ниже или командой /start\n"
+                    "1. Открой приложение кнопкой «PLANET» слева от поля ввода\n"
                     "2. Выбери направление и сумму\n"
                     "3. Укажи реквизиты и создай заявку\n"
                     "4. Оператор подтвердит курс и выполнит обмен\n\n"
@@ -245,7 +242,7 @@ async def telegram_webhook(secret: str, request: Request):
     else:
         await telegram_call("sendMessage", {
             "chat_id": chat_id,
-            "text": "Чтобы открыть обменник, нажми кнопку «🌍 Открыть PLANET» или отправь /start.",
+            "text": "Чтобы открыть обменник, нажми кнопку «PLANET» слева от поля ввода или отправь /start.",
         })
     return {"ok": True}
 
