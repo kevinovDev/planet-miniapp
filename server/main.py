@@ -462,9 +462,16 @@ def public_rates():
     return {r["key"]: r["value"] for r in rows}
 
 
+@app.get("/api/subscription")
+async def subscription_status(x_telegram_init_data: str = Header(default="")):
+    user = verify_init_data(x_telegram_init_data)
+    return {"subscribed": await is_subscribed(int(user["id"])), "channel_url": CHANNEL_URL, "channel_id": CHANNEL_ID}
+
 @app.post("/api/requests")
 async def create_request(data: NewRequest, x_telegram_init_data: str = Header(default="")):
     user = verify_init_data(x_telegram_init_data)
+    if not await is_subscribed(int(user["id"])):
+        raise HTTPException(403, "Подпишись на канал и нажми «Проверить подписку»")
     if data.asset not in {"USDT", "BTC", "TON", "ETH"}:
         raise HTTPException(400, "Неизвестный актив")
     if data.direction not in {"Крипта → RUB"}:
@@ -487,8 +494,10 @@ async def create_request(data: NewRequest, x_telegram_init_data: str = Header(de
 
 
 @app.get("/api/requests")
-def my_requests(x_telegram_init_data: str = Header(default="")):
+async def my_requests(x_telegram_init_data: str = Header(default="")):
     user = verify_init_data(x_telegram_init_data)
+    if not await is_subscribed(int(user["id"])):
+        raise HTTPException(403, "Подпишись на канал и нажми «Проверить подписку»")
     with db() as c:
         rows = c.execute(
             q("SELECT id,direction,asset,amount,network,status,created_at FROM requests "
